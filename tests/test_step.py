@@ -1060,3 +1060,67 @@ def test_instance_call_warning(disable_crds_steppars):
         UserWarning, match="parameters of the original instance are silently ignored"
     ):
         step.call()
+
+
+class SaveResultsStep(Step):
+    """Step with default save_results=False that returns a SimpleDataModel."""
+
+    spec = """
+    output_ext = string(default='simplestep')
+    """
+
+    @classmethod
+    def _datamodels_open(cls, init, **kwargs):
+        return SimpleDataModel(filename=str(init))
+
+    def process(self, input_data):
+        model = SimpleDataModel(filename=str(input_data))
+        model.saveid = "stdatamodels"
+        return model
+
+
+@pytest.mark.parametrize(
+    ("extra_args", "expected_save"),
+    [
+        ([], True),
+        (["--save_results=False"], False),
+        (["--save_results=false"], False),
+        (["--save_results=True"], True),
+    ],
+)
+def test_from_cmdline_save_results(
+    tmp_cwd, disable_crds_steppars, extra_args, expected_save
+):
+    """Ensure --save_results on the command line is respected for a Step."""
+    step_class = f"{SaveResultsStep.__module__}.{SaveResultsStep.__qualname__}"
+    step = Step.from_cmdline([step_class, "input.fits", *extra_args])
+
+    assert step.save_results is expected_save
+
+    expected_output = tmp_cwd / "input_saveresultsstep.simplestep"
+    assert expected_output.exists() is expected_save
+
+
+@pytest.mark.parametrize(
+    ("extra_args", "expected_save"),
+    [
+        ([], True),
+        (["--save_results=False"], False),
+    ],
+)
+def test_from_cmdline_save_results_with_cfg(
+    tmp_cwd, disable_crds_steppars, extra_args, expected_save
+):
+    """Ensure CLI --save_results=False overrides a .cfg file with default False."""
+    step_class = f"{SaveResultsStep.__module__}.{SaveResultsStep.__qualname__}"
+    cfg_file = tmp_cwd / "save_results_step.cfg"
+    cfg_file.write_text(
+        f'name = "save_results_step"\nclass = "{step_class}"\nsave_results = False\n'
+    )
+
+    step = Step.from_cmdline([str(cfg_file), "input.fits", *extra_args])
+
+    assert step.save_results is expected_save
+
+    expected_output = tmp_cwd / "input_save_results_step.simplestep"
+    assert expected_output.exists() is expected_save

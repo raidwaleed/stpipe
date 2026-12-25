@@ -398,10 +398,11 @@ def _build_step_from_args(step_class, config, name, config_file, parser, known, 
         raise ValueError(str(e)) from e
 
     # Define the primary input file.
-    # Always have an output_file set on the outermost step
+    # Default to saving results on the outermost step unless --save_results was explicitly passed
     if len(positional):
         step.set_primary_input(positional[0])
-        step.save_results = True
+        if getattr(args, "save_results", None) is None:
+            step.save_results = True
 
     # Save the step configuration
     if known.save_parameters:
